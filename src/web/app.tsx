@@ -169,6 +169,7 @@ function App() {
   const [patch, setPatch] = useState<string | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
   const [pending, setPending] = useState<PendingNote | null>(null);
+  const [showNotes, setShowNotes] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   // ── Data loading ────────────────────────────────────────────────────────────
@@ -182,6 +183,7 @@ function App() {
     setMeta(m);
     setFiles(f);
     setNotes(n);
+    setSelected((prev) => prev ?? f[0]?.path ?? null);
   }, []);
 
   const loadDiff = useCallback(async (path: string) => {
@@ -258,6 +260,13 @@ function App() {
             {meta.behind > 0 && `↓${meta.behind}`}
           </span>
         )}
+        <button
+          className={`btn${showNotes ? " primary" : ""}`}
+          style={{ marginLeft: "auto", fontSize: "11px", padding: "3px 10px" }}
+          onClick={() => setShowNotes((v) => !v)}
+        >
+          Notes{notes.length > 0 ? ` (${notes.length})` : ""}
+        </button>
       </header>
 
       <div className="body">
@@ -295,6 +304,7 @@ function App() {
                         // AnnotationSide: 'deletions' | 'additions'
                         side: line.side === "deletions" ? "old" : "new",
                       });
+                      setShowNotes(true);
                     }}
                     style={{
                       background: "#1f6feb",
@@ -317,15 +327,21 @@ function App() {
           )}
         </main>
 
-        <NotesPanel
-          notes={notes}
-          pending={pending}
-          currentFile={selected}
-          currentBranch={meta?.branch ?? ""}
-          onAdd={addNote}
-          onDelete={deleteNote}
-          onClearPending={() => setPending(null)}
-        />
+        {showNotes && (
+          <NotesPanel
+            notes={notes}
+            pending={pending}
+            currentFile={selected}
+            currentBranch={meta?.branch ?? ""}
+            onAdd={addNote}
+            onDelete={deleteNote}
+            onClearPending={() => {
+              setPending(null);
+              // Close panel if there are no notes to show after cancelling
+              if (notes.length === 0) setShowNotes(false);
+            }}
+          />
+        )}
       </div>
 
       <div className={`refresh-indicator ${refreshing ? "visible" : ""}`}>

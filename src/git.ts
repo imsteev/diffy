@@ -32,9 +32,7 @@ export function currentBranch(repoRoot: string): string {
   return run(["rev-parse", "--abbrev-ref", "HEAD"], repoRoot);
 }
 
-export function detectTrunk(repoRoot: string, override?: string): string {
-  if (override) return override;
-
+function detectTrunk(repoRoot: string): string {
   // Try well-known local branches in preference order
   const candidates = ["develop", "main", "master"];
   const localBranches = run(["branch", "--format=%(refname:short)"], repoRoot).split("\n");
@@ -53,6 +51,60 @@ export function detectTrunk(repoRoot: string, override?: string): string {
       "Could not detect trunk branch. Pass --base <ref> to specify it explicitly.",
     );
   }
+}
+
+// Find the immediate parent branch by walking lineage.
+//
+// Priority:
+//   1. Graphite (and git-stack tools) set branch.<name>.remote=. and
+//      branch.<name>.merge=refs/heads/<parent> — check that first.
+//   2. Heuristic: the local branch with the fewest commits that current is
+//      ahead of is the most recent fork point (i.e. the stack parent).
+//   3. Fall back to trunk (develop / main / master / origin/HEAD).
+export function detectTarget(repoRoot: string, override?: string): string {
+  if (override) return override;
+
+  const branch = currentBranch(repoRoot);
+
+  // 1. Graphite / local-tracking config
+  try {
+    const remote = run(["config", `branch.${branch}.remote`], repoRoot);
+    const merge = run(["config", `branch.${branch}.merge`], repoRoot);
+    if (remote === "." && merge.startsWith("refs/heads/")) {
+      return merge.slice("refs/heads/".length);
+    }
+  } catch {
+    // config keys absent — not a tracked stack branch
+  }
+
+  // 2. Nearest ancestor heuristic
+  const allBranches = run(["branch", "--format=%(refname:short)"], repoRoot)
+    .split("\n")
+    .filter((b) => b && b !== branch);
+
+  let bestBranch: string | null = null;
+  let minAhead = Infinity;
+
+  for (const candidate of allBranches) {
+    try {
+      // Commits in current HEAD not reachable from candidate
+      const ahead = parseInt(
+        run(["rev-list", "--count", `${candidate}..HEAD`], repoRoot),
+        10,
+      );
+      if (ahead > 0 && ahead < minAhead) {
+        minAhead = ahead;
+        bestBranch = candidate;
+      }
+    } catch {
+      // Unrelated branch (no common history) — skip
+    }
+  }
+
+  if (bestBranch) return bestBranch;
+
+  // 3. Trunk fallback
+  return detectTrunk(repoRoot);
 }
 
 export function listFiles(repoRoot: string, trunk: string): FileStat[] {

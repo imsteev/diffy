@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { detectTrunk, getMeta, listFiles, fileDiff } from "./git.js";
+import { detectTarget, getMeta, listFiles, fileDiff } from "./git.js";
 import { watchRepo } from "./watcher.js";
 import { readNotes, addNote, deleteNote } from "./notes.js";
 import type { Note } from "./notes.js";
@@ -126,7 +126,7 @@ async function handleApi(
 
 export async function startServer(opts: ServerOptions): Promise<number> {
   const { repoRoot, port, baseOverride } = opts;
-  const trunk = detectTrunk(repoRoot, baseOverride);
+  const trunk = detectTarget(repoRoot, baseOverride);
 
   // Start watching the repo; notify all SSE clients on any change
   watchRepo(repoRoot, () => notifyClients({ kind: "git-changed" }));
